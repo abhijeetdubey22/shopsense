@@ -1,4 +1,5 @@
 import type { PromoRequest } from "./schemas";
+import type { TriagedItem } from "./triage";
 
 export interface GeneratedPromo {
   headline: string;
@@ -208,4 +209,32 @@ export async function generateHyperlocalPromo(
   } catch {
     return baseline;
   }
+}
+
+/**
+ * Builds a ready-to-send WhatsApp supplier reorder message for all SKUs
+ * flagged with STOCKOUT_RISK so shop owners can restock fast movers in one click.
+ */
+export function buildSupplierReorderMessage(
+  shopName: string,
+  items: TriagedItem[]
+): string {
+  const stockoutItems = items.filter((i) => i.status === "STOCKOUT_RISK");
+  if (stockoutItems.length === 0) {
+    return "";
+  }
+
+  const lines = stockoutItems.map(
+    (item) =>
+      `• *${item.name}* — Order *${item.suggestedReorderQty} ${item.unit}* (Only ${item.stockQty} ${item.unit} left, selling ${item.dailyVelocity}/day)`
+  );
+
+  return [
+    `📦 *Restock Order — ${shopName}*`,
+    `Hi, please send the following fast-moving items for tomorrow's delivery:`,
+    "",
+    ...lines,
+    "",
+    `Please confirm availability & dispatch time. Thank you!`,
+  ].join("\n");
 }

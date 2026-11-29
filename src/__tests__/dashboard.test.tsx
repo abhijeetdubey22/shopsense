@@ -10,6 +10,9 @@ describe("ShopSenseDashboard", () => {
     const table = screen.getByRole("table");
     expect(within(table).getByText(/A2 Fresh Paneer/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Hyperlocal Promo Studio/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Copy Supplier Reorder List/i })
+    ).toBeInTheDocument();
   });
 
   it("switches shop presets and updates inventory items", () => {

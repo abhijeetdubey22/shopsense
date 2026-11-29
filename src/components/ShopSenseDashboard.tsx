@@ -1,10 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, ShoppingBag, Sparkles } from "lucide-react";
+import { Check, Copy, ExternalLink, PackagePlus, Plus, ShoppingBag, Sparkles } from "lucide-react";
 import { exportTriageCsv } from "@/lib/csv";
 import { SHOP_PRESETS } from "@/lib/presets";
-import { buildDeterministicPromo, type GeneratedPromo } from "@/lib/promo";
+import {
+  buildDeterministicPromo,
+  buildSupplierReorderMessage,
+  type GeneratedPromo,
+} from "@/lib/promo";
 import type {
   InventoryItemInput,
   PromoLanguage,
@@ -37,6 +41,7 @@ export function ShopSenseDashboard() {
   const [activeFilter, setActiveFilter] = useState<StatusFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [reorderCopied, setReorderCopied] = useState(false);
 
   const report = useMemo(() => triageInventory(rawItems), [rawItems]);
 
@@ -97,6 +102,22 @@ export function ShopSenseDashboard() {
     }),
     [report.summary]
   );
+
+  const reorderMessage = useMemo(
+    () => buildSupplierReorderMessage(shopName, report.items),
+    [shopName, report.items]
+  );
+
+  async function handleCopyReorder() {
+    if (!reorderMessage) return;
+    try {
+      await navigator.clipboard.writeText(reorderMessage);
+      setReorderCopied(true);
+      setTimeout(() => setReorderCopied(false), 2500);
+    } catch {
+      setReorderCopied(false);
+    }
+  }
 
   function handlePresetChange(nextType: ShopType) {
     const preset = SHOP_PRESETS[nextType];
@@ -287,6 +308,60 @@ export function ShopSenseDashboard() {
 
       <main id="main-content" className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
         <KpiCards summary={report.summary} />
+
+        {reorderMessage && (
+          <section
+            aria-label="Supplier restock order"
+            className="flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-3">
+              <div className="rounded-lg bg-indigo-100 p-2 text-indigo-700" aria-hidden="true">
+                <PackagePlus className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-indigo-950">
+                  {report.summary.stockoutCount} Fast-Moving{" "}
+                  {report.summary.stockoutCount === 1 ? "Item" : "Items"} Running Low
+                </h2>
+                <p className="text-xs text-indigo-800">
+                  Prevent unexpected stockouts—send a 1-click 7-day restock list to your supplier.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyReorder}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+              >
+                {reorderCopied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                    Reorder List Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    Copy Supplier Reorder List
+                  </>
+                )}
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(reorderMessage)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                Send via WhatsApp
+              </a>
+              <span className="sr-only" aria-live="polite">
+                {reorderCopied ? "Supplier reorder list copied to clipboard" : ""}
+              </span>
+            </div>
+          </section>
+        )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="lg:col-span-7 xl:col-span-8">

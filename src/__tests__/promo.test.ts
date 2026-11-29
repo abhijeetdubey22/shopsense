@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildDeterministicPromo } from "@/lib/promo";
+import {
+  buildDeterministicPromo,
+  buildSupplierReorderMessage,
+} from "@/lib/promo";
+import { triageInventory } from "@/lib/triage";
 
 describe("buildDeterministicPromo", () => {
   it("generates WhatsApp broadcast, share URL, and in-store poster deals", () => {
@@ -86,5 +90,36 @@ describe("buildDeterministicPromo", () => {
 
     expect(promo.whatsappMessage).toContain("Namaste Indiranagar padosiyon");
     expect(promo.comboSuggestion).toContain("Daily Saver Combo");
+  });
+});
+
+describe("buildSupplierReorderMessage", () => {
+  it("compiles stockout-risk items into a supplier WhatsApp restock order", () => {
+    const report = triageInventory([
+      {
+        name: "Farm Fresh Milk",
+        category: "Dairy",
+        stockQty: 5,
+        unit: "cartons",
+        unitPrice: 70,
+        dailyVelocity: 10,
+        daysToExpiry: 10,
+      },
+      {
+        name: "Healthy Rice",
+        category: "Staples",
+        stockQty: 20,
+        unit: "bags",
+        unitPrice: 500,
+        dailyVelocity: 2,
+        daysToExpiry: 180,
+      },
+    ]);
+
+    const msg = buildSupplierReorderMessage("FreshBasket Kirana", report.items);
+    expect(msg).toContain("Restock Order — FreshBasket Kirana");
+    expect(msg).toContain("Farm Fresh Milk");
+    expect(msg).toContain("Order *65 cartons*");
+    expect(msg).not.toContain("Healthy Rice");
   });
 });

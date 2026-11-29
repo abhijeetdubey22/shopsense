@@ -25,7 +25,23 @@ function roundPrice(price: number): number {
   return Math.max(1, Math.round(price));
 }
 
-function getToneHook(tone: PromoRequest["tone"], neighborhood: string): string {
+function getToneHook(
+  tone: PromoRequest["tone"],
+  neighborhood: string,
+  language: PromoRequest["language"]
+): string {
+  if (language === "hinglish") {
+    switch (tone) {
+      case "urgent":
+        return `⚡ *${neighborhood.toUpperCase()} FLASH SALE!* Aaj ke liye limited stock par zabardast bachat:`;
+      case "vip":
+        return `🌟 *${neighborhood} Regular Customers Special!* Aapke liye khaas early-access deals:`;
+      case "friendly":
+      default:
+        return `🙏 *Namaste ${neighborhood} padosiyon!* Aaj ki fresh local deals aapke liye taiyar hain:`;
+    }
+  }
+
   switch (tone) {
     case "urgent":
       return `⚡ *FLASH CLEARANCE IN ${neighborhood.toUpperCase()}!* Only limited stock left today:`;
@@ -61,7 +77,8 @@ export function buildDeterministicPromo(req: PromoRequest): GeneratedPromo {
   });
 
   const maxDiscount = Math.max(...dealLines.map((d) => d.discountPct));
-  const hook = getToneHook(req.tone, req.neighborhood);
+  const language = req.language ?? "english";
+  const hook = getToneHook(req.tone, req.neighborhood, language);
 
   const itemBullets = dealLines
     .map(
@@ -70,9 +87,19 @@ export function buildDeterministicPromo(req: PromoRequest): GeneratedPromo {
     )
     .join("\n");
 
-  const comboSuggestion = req.anchorItemName
-    ? `Pair *${dealLines[0].name}* with your fast-moving *${req.anchorItemName}* as a "Daily Saver Bundle" at the counter to boost basket size.`
-    : `Place *${dealLines[0].name}* right next to your checkout counter with a "${maxDiscount}% Today Only" shelf talker.`;
+  const comboSuggestion =
+    language === "hinglish"
+      ? req.anchorItemName
+        ? `*${dealLines[0].name}* ko fast-moving *${req.anchorItemName}* ke saath "Daily Saver Combo" bana kar counter par rakhein.`
+        : `*${dealLines[0].name}* ko billing counter ke paas "${maxDiscount}% Aaj Tak" card ke saath display karein.`
+      : req.anchorItemName
+        ? `Pair *${dealLines[0].name}* with your fast-moving *${req.anchorItemName}* as a "Daily Saver Bundle" at the counter to boost basket size.`
+        : `Place *${dealLines[0].name}* right next to your checkout counter with a "${maxDiscount}% Today Only" shelf talker.`;
+
+  const ctaLine =
+    language === "hinglish"
+      ? `📍 Aaj hi dukaan par aayein ya WhatsApp par reply karke apna pack reserve karein!`
+      : `📍 Walk in today or reply to reserve your pack before stocks run out!`;
 
   const whatsappMessage = [
     `🛍️ *${req.shopName}*`,
@@ -81,7 +108,7 @@ export function buildDeterministicPromo(req: PromoRequest): GeneratedPromo {
     itemBullets,
     "",
     `💡 *Bonus Tip:* ${comboSuggestion}`,
-    `📍 Walk in today or reply to reserve your pack before stocks run out!`,
+    ctaLine,
   ].join("\n");
 
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(whatsappMessage)}`;
@@ -126,7 +153,7 @@ export async function generateHyperlocalPromo(
 
     const prompt = [
       `You are a hyperlocal retail marketing assistant for "${req.shopName}" (${req.shopType}) in "${req.neighborhood}".`,
-      `Write a concise, warm, high-converting WhatsApp broadcast message (under 90 words) with tone "${req.tone}" for these deals: ${itemSummary}.`,
+      `Write a concise, warm, high-converting WhatsApp broadcast message (under 90 words) in ${req.language === "hinglish" ? "natural conversational Hinglish (Roman script Hindi + English)" : "English"} with tone "${req.tone}" for these deals: ${itemSummary}.`,
       `Include a short 1-sentence in-store counter bundle tip.`,
       `Return valid JSON with keys: "headline", "whatsappMessage", "comboSuggestion".`,
     ].join(" ");

@@ -5,7 +5,12 @@ import { Plus, ShoppingBag, Sparkles } from "lucide-react";
 import { exportTriageCsv } from "@/lib/csv";
 import { SHOP_PRESETS } from "@/lib/presets";
 import { buildDeterministicPromo, type GeneratedPromo } from "@/lib/promo";
-import type { InventoryItemInput, PromoTone, ShopType } from "@/lib/schemas";
+import type {
+  InventoryItemInput,
+  PromoLanguage,
+  PromoTone,
+  ShopType,
+} from "@/lib/schemas";
 import { triageInventory, type TriagedItem } from "@/lib/triage";
 import { InventoryInputModal } from "./InventoryInputModal";
 import { KpiCards } from "./KpiCards";
@@ -63,6 +68,7 @@ export function ShopSenseDashboard() {
       shopType: "grocery",
       neighborhood: defaultPreset.neighborhood,
       tone: "friendly",
+      language: "english",
       items: initialSelected,
       anchorItemName: anchorItem?.name,
     });
@@ -117,6 +123,7 @@ export function ShopSenseDashboard() {
             shopType: nextType,
             neighborhood: preset.neighborhood,
             tone: "friendly",
+            language: "english",
             items: nextSelectedItems,
             anchorItemName: nextAnchor?.name,
           })
@@ -138,6 +145,7 @@ export function ShopSenseDashboard() {
         shopType,
         neighborhood,
         tone: item.status === "EXPIRING_SOON" ? "urgent" : "friendly",
+        language: "english",
         items: [item],
         anchorItemName: anchorItem?.name,
       })
@@ -182,7 +190,8 @@ export function ShopSenseDashboard() {
 
   async function handleGeneratePromo(
     tone: PromoTone,
-    customDiscountPct?: number
+    customDiscountPct?: number,
+    language: PromoLanguage = "english"
   ) {
     if (selectedItems.length === 0) return;
     setIsGenerating(true);
@@ -192,6 +201,7 @@ export function ShopSenseDashboard() {
       shopType,
       neighborhood,
       tone,
+      language,
       customDiscountPct,
       items: selectedItems,
       anchorItemName: anchorItem?.name,

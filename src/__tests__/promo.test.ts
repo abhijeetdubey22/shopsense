@@ -8,6 +8,7 @@ describe("buildDeterministicPromo", () => {
       shopType: "grocery",
       neighborhood: "Indiranagar",
       tone: "urgent",
+      language: "english",
       items: [
         {
           id: "sku-1",
@@ -39,6 +40,7 @@ describe("buildDeterministicPromo", () => {
       shopType: "bakery",
       neighborhood: "Bandra",
       tone: "vip",
+      language: "english",
       customDiscountPct: 50,
       items: [
         {
@@ -57,5 +59,32 @@ describe("buildDeterministicPromo", () => {
 
     expect(promo.inStorePoster.dealLines[0].dealPrice).toBe(100);
     expect(promo.inStorePoster.badge).toContain("50% OFF");
+  });
+
+  it("supports hyperlocal Hinglish copy for neighborhood shops", () => {
+    const promo = buildDeterministicPromo({
+      shopName: "FreshBasket Kirana",
+      shopType: "grocery",
+      neighborhood: "Indiranagar",
+      tone: "friendly",
+      language: "hinglish",
+      items: [
+        {
+          id: "sku-3",
+          name: "A2 Fresh Paneer",
+          category: "Dairy",
+          stockQty: 10,
+          unit: "packs",
+          unitPrice: 100,
+          daysToExpiry: 2,
+          status: "EXPIRING_SOON",
+          suggestedDiscountPct: 40,
+        },
+      ],
+      anchorItemName: "Farm Fresh Milk",
+    });
+
+    expect(promo.whatsappMessage).toContain("Namaste Indiranagar padosiyon");
+    expect(promo.comboSuggestion).toContain("Daily Saver Combo");
   });
 });

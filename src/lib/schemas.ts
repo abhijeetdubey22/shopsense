@@ -66,6 +66,9 @@ export const TriageRequestSchema = z.object({
 export const PromoToneSchema = z.enum(["friendly", "urgent", "vip"]);
 export type PromoTone = z.infer<typeof PromoToneSchema>;
 
+export const PromoLanguageSchema = z.enum(["english", "hinglish"]);
+export type PromoLanguage = z.infer<typeof PromoLanguageSchema>;
+
 export const PromoItemSchema = z.object({
   id: z.string().trim().min(1),
   name: z.string().trim().min(1).max(120),
@@ -83,6 +86,7 @@ export const PromoRequestSchema = z.object({
   shopType: ShopTypeSchema,
   neighborhood: z.string().trim().min(1).max(80).default("Your Neighborhood"),
   tone: PromoToneSchema.default("friendly"),
+  language: PromoLanguageSchema.default("english"),
   customDiscountPct: z.number().min(5).max(80).optional(),
   items: z.array(PromoItemSchema).min(1, "Select at least one item").max(15),
   anchorItemName: z.string().trim().max(120).optional(),

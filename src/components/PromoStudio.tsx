@@ -11,7 +11,7 @@ import {
   Store,
 } from "lucide-react";
 import type { GeneratedPromo } from "@/lib/promo";
-import type { PromoTone, ShopType } from "@/lib/schemas";
+import type { PromoLanguage, PromoTone, ShopType } from "@/lib/schemas";
 import type { TriagedItem } from "@/lib/triage";
 
 interface PromoStudioProps {
@@ -24,7 +24,11 @@ interface PromoStudioProps {
   anchorItemName?: string;
   promo: GeneratedPromo | null;
   isGenerating: boolean;
-  onGenerate: (tone: PromoTone, customDiscountPct?: number) => void;
+  onGenerate: (
+    tone: PromoTone,
+    customDiscountPct?: number,
+    language?: PromoLanguage
+  ) => void;
 }
 
 export function PromoStudio({
@@ -39,6 +43,7 @@ export function PromoStudio({
   onGenerate,
 }: PromoStudioProps) {
   const [tone, setTone] = useState<PromoTone>("friendly");
+  const [language, setLanguage] = useState<PromoLanguage>("english");
   const [customDiscount, setCustomDiscount] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"whatsapp" | "poster">("whatsapp");
   const [copied, setCopied] = useState(false);
@@ -60,7 +65,8 @@ export function PromoStudio({
       customDiscount.trim() !== "" ? Number(customDiscount) : undefined;
     onGenerate(
       tone,
-      parsedDiscount && Number.isFinite(parsedDiscount) ? parsedDiscount : undefined
+      parsedDiscount && Number.isFinite(parsedDiscount) ? parsedDiscount : undefined,
+      language
     );
   }
 
@@ -115,7 +121,7 @@ export function PromoStudio({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <div>
             <label htmlFor="promo-tone" className="block text-xs font-semibold text-slate-700">
               Promo Tone
@@ -132,15 +138,29 @@ export function PromoStudio({
             </select>
           </div>
           <div>
+            <label htmlFor="promo-language" className="block text-xs font-semibold text-slate-700">
+              Language
+            </label>
+            <select
+              id="promo-language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as PromoLanguage)}
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+            >
+              <option value="english">English</option>
+              <option value="hinglish">Hinglish (Local)</option>
+            </select>
+          </div>
+          <div>
             <label htmlFor="promo-discount" className="block text-xs font-semibold text-slate-700">
-              Discount % (Optional)
+              Discount %
             </label>
             <input
               id="promo-discount"
               type="number"
               min="5"
               max="80"
-              placeholder="Auto-triage"
+              placeholder="Auto"
               value={customDiscount}
               onChange={(e) => setCustomDiscount(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"

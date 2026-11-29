@@ -7,6 +7,7 @@ export interface CsvParseResult {
 }
 
 const FORMULA_PREFIX_PATTERN = /^[=+\-@\t\r]/;
+const MAX_CSV_ROWS = 500;
 
 /**
  * Neutralizes spreadsheet formula injection (CSV injection) when exporting or
@@ -49,8 +50,27 @@ function normalizeHeader(header: string): string {
   return header.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function findColumnIndex(headers: string[], aliases: string[]): number {
-  return headers.findIndex((h) => aliases.includes(h));
+function buildHeaderIndexMap(headers: string[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (let i = 0; i < headers.length; i += 1) {
+    if (!map.has(headers[i])) {
+      map.set(headers[i], i);
+    }
+  }
+  return map;
+}
+
+function findColumnIndex(
+  headerMap: ReadonlyMap<string, number>,
+  aliases: string[]
+): number {
+  for (const alias of aliases) {
+    const idx = headerMap.get(alias);
+    if (idx !== undefined) {
+      return idx;
+    }
+  }
+  return -1;
 }
 
 /**
@@ -74,18 +94,19 @@ export function parseInventoryCsv(csvText: string): CsvParseResult {
   }
 
   const rawHeaders = splitCsvLine(lines[0]).map(normalizeHeader);
-  const nameIdx = findColumnIndex(rawHeaders, ["name", "item", "product", "sku", "itemname"]);
-  const categoryIdx = findColumnIndex(rawHeaders, ["category", "dept", "department", "type"]);
-  const qtyIdx = findColumnIndex(rawHeaders, ["stockqty", "stock", "qty", "quantity", "onhand"]);
-  const unitIdx = findColumnIndex(rawHeaders, ["unit", "uom", "pack"]);
-  const priceIdx = findColumnIndex(rawHeaders, ["unitprice", "price", "mrp", "cost"]);
-  const velocityIdx = findColumnIndex(rawHeaders, [
+  const headerMap = buildHeaderIndexMap(rawHeaders);
+  const nameIdx = findColumnIndex(headerMap, ["name", "item", "product", "sku", "itemname"]);
+  const categoryIdx = findColumnIndex(headerMap, ["category", "dept", "department", "type"]);
+  const qtyIdx = findColumnIndex(headerMap, ["stockqty", "stock", "qty", "quantity", "onhand"]);
+  const unitIdx = findColumnIndex(headerMap, ["unit", "uom", "pack"]);
+  const priceIdx = findColumnIndex(headerMap, ["unitprice", "price", "mrp", "cost"]);
+  const velocityIdx = findColumnIndex(headerMap, [
     "dailyvelocity",
     "velocity",
     "soldperday",
     "dailysales",
   ]);
-  const expiryIdx = findColumnIndex(rawHeaders, [
+  const expiryIdx = findColumnIndex(headerMap, [
     "daystoexpiry",
     "expiry",
     "expirydays",
@@ -97,6 +118,15 @@ export function parseInventoryCsv(csvText: string): CsvParseResult {
       items: [],
       errors: [
         "Missing required columns. Expected at least: name, stockQty (or qty), and unitPrice (or price).",
+      ],
+    };
+  }
+
+  if (lines.length - 1 > MAX_CSV_ROWS) {
+    return {
+      items: [],
+      errors: [
+        `CSV exceeds maximum of ${MAX_CSV_ROWS} inventory rows per import.`,
       ],
     };
   }

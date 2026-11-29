@@ -33,6 +33,18 @@ Milk,10,-50`;
     expect(result.items).toHaveLength(0);
     expect(result.errors[0]).toContain("Row 2");
   });
+
+  it("rejects empty CSV and enforces the 500-row cap", () => {
+    expect(parseInventoryCsv("name,qty,price").errors[0]).toContain(
+      "at least one inventory item"
+    );
+
+    const rows = Array.from({ length: 501 }, (_, idx) => `Item ${idx},10,50`);
+    const hugeCsv = ["name,qty,price", ...rows].join("\n");
+    const capped = parseInventoryCsv(hugeCsv);
+    expect(capped.items).toHaveLength(0);
+    expect(capped.errors[0]).toContain("500");
+  });
 });
 
 describe("exportTriageCsv", () => {

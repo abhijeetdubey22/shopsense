@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildDeterministicPromo,
   buildSupplierReorderMessage,
+  generateHyperlocalPromo,
 } from "@/lib/promo";
 import { triageInventory } from "@/lib/triage";
 
@@ -121,5 +122,42 @@ describe("buildSupplierReorderMessage", () => {
     expect(msg).toContain("Farm Fresh Milk");
     expect(msg).toContain("Order *65 cartons*");
     expect(msg).not.toContain("Healthy Rice");
+  });
+});
+
+describe("generateHyperlocalPromo", () => {
+  it("falls back cleanly to smart-template when GEMINI_API_KEY is unset", async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+
+    try {
+      const promo = await generateHyperlocalPromo({
+        shopName: "FreshBasket Kirana",
+        shopType: "grocery",
+        neighborhood: "Indiranagar",
+        tone: "friendly",
+        language: "english",
+        items: [
+          {
+            id: "sku-4",
+            name: "Greek Yogurt",
+            category: "Dairy",
+            stockQty: 12,
+            unit: "cups",
+            unitPrice: 60,
+            daysToExpiry: 1,
+            status: "EXPIRING_SOON",
+            suggestedDiscountPct: 40,
+          },
+        ],
+      });
+
+      expect(promo.source).toBe("smart-template");
+      expect(promo.whatsappMessage).toContain("Greek Yogurt");
+    } finally {
+      if (prevKey !== undefined) {
+        process.env.GEMINI_API_KEY = prevKey;
+      }
+    }
   });
 });

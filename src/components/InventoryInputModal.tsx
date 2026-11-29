@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileSpreadsheet, Plus, X } from "lucide-react";
 import { InventoryItemInputSchema, type InventoryItemInput } from "@/lib/schemas";
 import { parseInventoryCsv } from "@/lib/csv";
+
+const MAX_CSV_FILE_BYTES = 1_000_000;
 
 interface InventoryInputModalProps {
   isOpen: boolean;
@@ -35,9 +37,13 @@ export function InventoryInputModal({
 
   const [csvText, setCsvText] = useState(SAMPLE_CSV);
   const [csvErrors, setCsvErrors] = useState<string[]>([]);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    if (mode === "manual") {
+      nameInputRef.current?.focus();
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onClose();
@@ -45,7 +51,7 @@ export function InventoryInputModal({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, mode, onClose]);
 
   if (!isOpen) return null;
 
@@ -96,6 +102,11 @@ export function InventoryInputModal({
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_CSV_FILE_BYTES) {
+      setCsvErrors(["CSV file exceeds 1 MB limit. Please upload a smaller file."]);
+      return;
+    }
+    setCsvErrors([]);
     const reader = new FileReader();
     reader.onload = (event) => {
       const text = typeof event.target?.result === "string" ? event.target.result : "";
@@ -128,9 +139,11 @@ export function InventoryInputModal({
 
         <div className="mt-4 flex gap-2" role="tablist" aria-label="Inventory input method">
           <button
+            id="tab-manual-sku"
             type="button"
             role="tab"
             aria-selected={mode === "manual"}
+            aria-controls="panel-manual-sku"
             onClick={() => setMode("manual")}
             className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
               mode === "manual"
@@ -142,9 +155,11 @@ export function InventoryInputModal({
             Quick Add SKU
           </button>
           <button
+            id="tab-csv-import"
             type="button"
             role="tab"
             aria-selected={mode === "csv"}
+            aria-controls="panel-csv-import"
             onClick={() => setMode("csv")}
             className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
               mode === "csv"
@@ -158,7 +173,13 @@ export function InventoryInputModal({
         </div>
 
         {mode === "manual" ? (
-          <form onSubmit={handleManualSubmit} className="mt-4 space-y-3">
+          <form
+            id="panel-manual-sku"
+            role="tabpanel"
+            aria-labelledby="tab-manual-sku"
+            onSubmit={handleManualSubmit}
+            className="mt-4 space-y-3"
+          >
             {formError && (
               <div
                 role="alert"
@@ -174,6 +195,7 @@ export function InventoryInputModal({
                   Item Name *
                 </label>
                 <input
+                  ref={nameInputRef}
                   id="sku-name"
                   type="text"
                   required
@@ -291,7 +313,13 @@ export function InventoryInputModal({
             </div>
           </form>
         ) : (
-          <form onSubmit={handleCsvSubmit} className="mt-4 space-y-3">
+          <form
+            id="panel-csv-import"
+            role="tabpanel"
+            aria-labelledby="tab-csv-import"
+            onSubmit={handleCsvSubmit}
+            className="mt-4 space-y-3"
+          >
             <div>
               <label htmlFor="csv-upload" className="block text-xs font-semibold text-slate-700">
                 Upload .csv file (or paste rows below)

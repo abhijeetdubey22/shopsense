@@ -205,9 +205,11 @@ export const PromoStudio = memo(function PromoStudio({
         <div className="mt-5 border-t border-slate-100 pt-4">
           <div className="flex gap-2" role="tablist" aria-label="Promo output format">
             <button
+              id="tab-whatsapp-promo"
               type="button"
               role="tab"
               aria-selected={activeTab === "whatsapp"}
+              aria-controls="panel-whatsapp-promo"
               onClick={() => setActiveTab("whatsapp")}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 activeTab === "whatsapp"
@@ -219,9 +221,11 @@ export const PromoStudio = memo(function PromoStudio({
               WhatsApp Broadcast
             </button>
             <button
+              id="tab-poster-promo"
               type="button"
               role="tab"
               aria-selected={activeTab === "poster"}
+              aria-controls="panel-poster-promo"
               onClick={() => setActiveTab("poster")}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 activeTab === "poster"
@@ -235,7 +239,12 @@ export const PromoStudio = memo(function PromoStudio({
           </div>
 
           {activeTab === "whatsapp" ? (
-            <div className="mt-3 space-y-2.5">
+            <div
+              id="panel-whatsapp-promo"
+              role="tabpanel"
+              aria-labelledby="tab-whatsapp-promo"
+              className="mt-3 space-y-2.5"
+            >
               <pre className="max-h-60 overflow-y-auto rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 font-sans text-xs leading-relaxed whitespace-pre-wrap text-slate-800">
                 {promo.whatsappMessage}
               </pre>
@@ -272,7 +281,12 @@ export const PromoStudio = memo(function PromoStudio({
               </span>
             </div>
           ) : (
-            <div className="mt-3 space-y-2.5">
+            <div
+              id="panel-poster-promo"
+              role="tabpanel"
+              aria-labelledby="tab-poster-promo"
+              className="mt-3 space-y-2.5"
+            >
               <div
                 id="printable-poster"
                 className="rounded-xl border-2 border-slate-900 bg-amber-50 p-4 text-slate-900"

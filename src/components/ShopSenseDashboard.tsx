@@ -320,8 +320,11 @@ export function ShopSenseDashboard() {
               </div>
               <div>
                 <h2 className="text-sm font-bold text-indigo-950">
-                  {report.summary.stockoutCount} Fast-Moving{" "}
-                  {report.summary.stockoutCount === 1 ? "Item" : "Items"} Running Low
+                  {report.summary.stockoutCount}{" "}
+                  {report.summary.stockoutCount === 1
+                    ? "Fast-Moving Item"
+                    : "Fast-Moving Items"}{" "}
+                  Running Low
                 </h2>
                 <p className="text-xs text-indigo-800">
                   Prevent unexpected stockouts—send a 1-click 7-day restock list to your supplier.

@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as promoPost } from "@/app/api/promo/route";
 import { POST as triagePost } from "@/app/api/triage/route";
+
+beforeEach(() => {
+  vi.stubEnv("GEMINI_API_KEY", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("POST /api/triage", () => {
   it("returns triaged inventory report for valid payload", async () => {

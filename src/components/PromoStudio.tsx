@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import {
   Check,
   Copy,
@@ -13,6 +13,7 @@ import {
 import type { GeneratedPromo } from "@/lib/promo";
 import type { PromoLanguage, PromoTone, ShopType } from "@/lib/schemas";
 import type { TriagedItem } from "@/lib/triage";
+import { useCopyFeedback } from "@/lib/useCopyFeedback";
 
 interface PromoStudioProps {
   shopName: string;
@@ -31,7 +32,7 @@ interface PromoStudioProps {
   ) => void;
 }
 
-export function PromoStudio({
+export const PromoStudio = memo(function PromoStudio({
   shopName,
   neighborhood,
   onShopNameChange,
@@ -46,16 +47,11 @@ export function PromoStudio({
   const [language, setLanguage] = useState<PromoLanguage>("english");
   const [customDiscount, setCustomDiscount] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"whatsapp" | "poster">("whatsapp");
-  const [copied, setCopied] = useState(false);
+  const { copied, copyText } = useCopyFeedback();
 
-  async function handleCopyWhatsapp() {
-    if (!promo) return;
-    try {
-      await navigator.clipboard.writeText(promo.whatsappMessage);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopied(false);
+  function handleCopyWhatsapp() {
+    if (promo) {
+      void copyText(promo.whatsappMessage);
     }
   }
 
@@ -332,4 +328,4 @@ export function PromoStudio({
       )}
     </aside>
   );
-}
+});

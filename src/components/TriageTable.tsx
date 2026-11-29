@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import {
   AlertTriangle,
   Archive,
@@ -20,7 +21,7 @@ interface TriageTableProps {
   onFilterChange: (filter: StatusFilter) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
-  selectedIds: string[];
+  selectedIdSet: ReadonlySet<string>;
   onToggleSelect: (id: string) => void;
   onQuickPromote: (item: TriagedItem) => void;
   onRemoveItem: (id: string) => void;
@@ -66,13 +67,13 @@ const FILTER_TABS: Array<{ key: StatusFilter; label: string }> = [
   { key: "HEALTHY", label: "Healthy" },
 ];
 
-export function TriageTable({
+export const TriageTable = memo(function TriageTable({
   items,
   activeFilter,
   onFilterChange,
   searchQuery,
   onSearchChange,
-  selectedIds,
+  selectedIdSet,
   onToggleSelect,
   onQuickPromote,
   onRemoveItem,
@@ -168,7 +169,7 @@ export function TriageTable({
               items.map((item) => {
                 const meta = STATUS_META[item.status];
                 const Icon = meta.Icon;
-                const isSelected = selectedIds.includes(item.id);
+                const isSelected = selectedIdSet.has(item.id);
                 const canPromote =
                   item.status === "EXPIRING_SOON" || item.status === "DEAD_STOCK";
 
@@ -249,4 +250,4 @@ export function TriageTable({
       </div>
     </section>
   );
-}
+});

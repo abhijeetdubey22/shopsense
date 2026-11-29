@@ -46,6 +46,13 @@ function roundCurrency(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/**
+ * Builds a deterministic fallback SKU identifier from an item's name and index.
+ */
+export function buildSkuId(name: string, index: number): string {
+  return `sku-${index + 1}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+}
+
 function getExpiryDiscount(daysToExpiry: number): number {
   if (daysToExpiry <= 0) return 50;
   if (daysToExpiry <= 2) return 40;
@@ -61,7 +68,7 @@ export function triageItem(
   item: InventoryItemInput,
   index = 0
 ): TriagedItem {
-  const id = item.id || `sku-${index + 1}-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  const id = item.id || buildSkuId(item.name, index);
   const inventoryValue = roundCurrency(item.stockQty * item.unitPrice);
   const daysOfSupply =
     item.dailyVelocity > 0
@@ -191,15 +198,7 @@ export function triageItem(
  * prioritized action items and financial summary metrics.
  */
 export function triageInventory(items: InventoryItemInput[]): TriageReport {
-  const triaged = items.map((item, idx) => triageItem(item, idx));
-
-  triaged.sort((a, b) => {
-    if (b.urgencyScore !== a.urgencyScore) {
-      return b.urgencyScore - a.urgencyScore;
-    }
-    return b.valueAtRisk - a.valueAtRisk;
-  });
-
+  const triaged: TriagedItem[] = [];
   let expiringCount = 0;
   let deadStockCount = 0;
   let stockoutCount = 0;
@@ -208,7 +207,9 @@ export function triageInventory(items: InventoryItemInput[]): TriageReport {
   let revenueAtRisk = 0;
   let potentialRecovery = 0;
 
-  for (const item of triaged) {
+  for (let idx = 0; idx < items.length; idx += 1) {
+    const item = triageItem(items[idx], idx);
+    triaged.push(item);
     totalInventoryValue += item.inventoryValue;
     revenueAtRisk += item.valueAtRisk;
     potentialRecovery += item.potentialRecovery;
@@ -228,6 +229,13 @@ export function triageInventory(items: InventoryItemInput[]): TriageReport {
         break;
     }
   }
+
+  triaged.sort((a, b) => {
+    if (b.urgencyScore !== a.urgencyScore) {
+      return b.urgencyScore - a.urgencyScore;
+    }
+    return b.valueAtRisk - a.valueAtRisk;
+  });
 
   const totalSkus = triaged.length;
   const healthScore =

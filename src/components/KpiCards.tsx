@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { AlertTriangle, Archive, Flame, IndianRupee } from "lucide-react";
 import type { TriageSummary } from "@/lib/triage";
 
@@ -11,7 +12,7 @@ function formatInr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString("en-IN")}`;
 }
 
-export function KpiCards({ summary }: KpiCardsProps) {
+export const KpiCards = memo(function KpiCards({ summary }: KpiCardsProps) {
   const cards = [
     {
       label: "Expiring Soon",
@@ -75,4 +76,4 @@ export function KpiCards({ summary }: KpiCardsProps) {
       })}
     </section>
   );
-}
+});

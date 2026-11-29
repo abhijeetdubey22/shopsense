@@ -1,7 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Check, Copy, ExternalLink, PackagePlus, Plus, ShoppingBag, Sparkles } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  PackagePlus,
+  Plus,
+  ShoppingBag,
+  Sparkles,
+} from "lucide-react";
 import { exportTriageCsv } from "@/lib/csv";
 import { SHOP_PRESETS } from "@/lib/presets";
 import {
@@ -15,7 +23,8 @@ import type {
   PromoTone,
   ShopType,
 } from "@/lib/schemas";
-import { triageInventory, type TriagedItem } from "@/lib/triage";
+import { buildSkuId, triageInventory, type TriagedItem } from "@/lib/triage";
+import { useCopyFeedback } from "@/lib/useCopyFeedback";
 import { InventoryInputModal } from "./InventoryInputModal";
 import { KpiCards } from "./KpiCards";
 import { PromoStudio } from "./PromoStudio";
@@ -30,54 +39,77 @@ function getInitialPromoIds(items: TriagedItem[]): string[] {
     .map((i) => i.id);
 }
 
+function findAnchorItem(items: TriagedItem[]): TriagedItem | undefined {
+  return items.find(
+    (i) =>
+      i.status === "STOCKOUT_RISK" ||
+      (i.status === "HEALTHY" && i.dailyVelocity >= 3)
+  );
+}
+
+function buildInitialPresetPromo(
+  shopName: string,
+  shopType: ShopType,
+  neighborhood: string,
+  items: TriagedItem[],
+  selectedIdSet: ReadonlySet<string>
+): GeneratedPromo | null {
+  const selected = items.filter((item) => selectedIdSet.has(item.id));
+  if (selected.length === 0) return null;
+
+  return buildDeterministicPromo({
+    shopName,
+    shopType,
+    neighborhood,
+    tone: "friendly",
+    language: "english",
+    items: selected,
+    anchorItemName: findAnchorItem(items)?.name,
+  });
+}
+
 export function ShopSenseDashboard() {
   const defaultPreset = SHOP_PRESETS.grocery;
 
   const [shopType, setShopType] = useState<ShopType>("grocery");
   const [shopName, setShopName] = useState(defaultPreset.shopName);
   const [neighborhood, setNeighborhood] = useState(defaultPreset.neighborhood);
-  const [rawItems, setRawItems] = useState<InventoryItemInput[]>(defaultPreset.items);
+  const [rawItems, setRawItems] = useState<InventoryItemInput[]>(
+    defaultPreset.items
+  );
 
   const [activeFilter, setActiveFilter] = useState<StatusFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [reorderCopied, setReorderCopied] = useState(false);
+  const { copied: reorderCopied, copyText: copyReorderText } = useCopyFeedback();
 
   const report = useMemo(() => triageInventory(rawItems), [rawItems]);
 
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-    getInitialPromoIds(triageInventory(defaultPreset.items).items)
+    getInitialPromoIds(report.items)
   );
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const [isGenerating, setIsGenerating] = useState(false);
 
   const anchorItem = useMemo(
-    () =>
-      report.items.find(
-        (i) => i.status === "STOCKOUT_RISK" || (i.status === "HEALTHY" && i.dailyVelocity >= 3)
-      ),
+    () => findAnchorItem(report.items),
     [report.items]
   );
 
   const selectedItems = useMemo(
-    () => report.items.filter((item) => selectedIds.includes(item.id)),
-    [report.items, selectedIds]
+    () => report.items.filter((item) => selectedIdSet.has(item.id)),
+    [report.items, selectedIdSet]
   );
 
-  const [promo, setPromo] = useState<GeneratedPromo | null>(() => {
-    const initialSelected = report.items.filter((item) =>
-      getInitialPromoIds(report.items).includes(item.id)
-    );
-    if (initialSelected.length === 0) return null;
-    return buildDeterministicPromo({
-      shopName: defaultPreset.shopName,
-      shopType: "grocery",
-      neighborhood: defaultPreset.neighborhood,
-      tone: "friendly",
-      language: "english",
-      items: initialSelected,
-      anchorItemName: anchorItem?.name,
-    });
-  });
+  const [promo, setPromo] = useState<GeneratedPromo | null>(() =>
+    buildInitialPresetPromo(
+      defaultPreset.shopName,
+      "grocery",
+      defaultPreset.neighborhood,
+      report.items,
+      new Set(getInitialPromoIds(report.items))
+    )
+  );
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -108,27 +140,16 @@ export function ShopSenseDashboard() {
     [shopName, report.items]
   );
 
-  async function handleCopyReorder() {
-    if (!reorderMessage) return;
-    try {
-      await navigator.clipboard.writeText(reorderMessage);
-      setReorderCopied(true);
-      setTimeout(() => setReorderCopied(false), 2500);
-    } catch {
-      setReorderCopied(false);
+  const handleCopyReorder = useCallback(() => {
+    if (reorderMessage) {
+      void copyReorderText(reorderMessage);
     }
-  }
+  }, [reorderMessage, copyReorderText]);
 
-  function handlePresetChange(nextType: ShopType) {
+  const handlePresetChange = useCallback((nextType: ShopType) => {
     const preset = SHOP_PRESETS[nextType];
     const nextReport = triageInventory(preset.items);
     const nextSelectedIds = getInitialPromoIds(nextReport.items);
-    const nextSelectedItems = nextReport.items.filter((i) =>
-      nextSelectedIds.includes(i.id)
-    );
-    const nextAnchor = nextReport.items.find(
-      (i) => i.status === "STOCKOUT_RISK" || (i.status === "HEALTHY" && i.dailyVelocity >= 3)
-    );
 
     setShopType(nextType);
     setShopName(preset.shopName);
@@ -138,67 +159,64 @@ export function ShopSenseDashboard() {
     setActiveFilter("ALL");
     setSearchQuery("");
     setPromo(
-      nextSelectedItems.length > 0
-        ? buildDeterministicPromo({
-            shopName: preset.shopName,
-            shopType: nextType,
-            neighborhood: preset.neighborhood,
-            tone: "friendly",
-            language: "english",
-            items: nextSelectedItems,
-            anchorItemName: nextAnchor?.name,
-          })
-        : null
+      buildInitialPresetPromo(
+        preset.shopName,
+        nextType,
+        preset.neighborhood,
+        nextReport.items,
+        new Set(nextSelectedIds)
+      )
     );
-  }
+  }, []);
 
-  function handleToggleSelect(id: string) {
+  const handleToggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-  }
+  }, []);
 
-  function handleQuickPromote(item: TriagedItem) {
-    setSelectedIds([item.id]);
-    setPromo(
-      buildDeterministicPromo({
-        shopName,
-        shopType,
-        neighborhood,
-        tone: item.status === "EXPIRING_SOON" ? "urgent" : "friendly",
-        language: "english",
-        items: [item],
-        anchorItemName: anchorItem?.name,
-      })
-    );
-  }
+  const handleQuickPromote = useCallback(
+    (item: TriagedItem) => {
+      setSelectedIds([item.id]);
+      setPromo(
+        buildDeterministicPromo({
+          shopName,
+          shopType,
+          neighborhood,
+          tone: item.status === "EXPIRING_SOON" ? "urgent" : "friendly",
+          language: "english",
+          items: [item],
+          anchorItemName: anchorItem?.name,
+        })
+      );
+    },
+    [shopName, shopType, neighborhood, anchorItem?.name]
+  );
 
-  function handleAddItem(item: InventoryItemInput) {
+  const handleAddItem = useCallback((item: InventoryItemInput) => {
     setRawItems((prev) => [
       { ...item, id: `custom-${Date.now()}` },
       ...prev,
     ]);
-  }
+  }, []);
 
-  function handleImportItems(items: InventoryItemInput[]) {
+  const handleImportItems = useCallback((items: InventoryItemInput[]) => {
+    const now = Date.now();
     const tagged = items.map((item, idx) => ({
       ...item,
-      id: `csv-${Date.now()}-${idx}`,
+      id: `csv-${now}-${idx}`,
     }));
     setRawItems((prev) => [...tagged, ...prev]);
-  }
+  }, []);
 
-  function handleRemoveItem(id: string) {
-    setRawItems((prev) => prev.filter((item, idx) => {
-      const resolvedId =
-        item.id ||
-        `sku-${idx + 1}-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-      return resolvedId !== id;
-    }));
+  const handleRemoveItem = useCallback((id: string) => {
+    setRawItems((prev) =>
+      prev.filter((item, idx) => (item.id || buildSkuId(item.name, idx)) !== id)
+    );
     setSelectedIds((prev) => prev.filter((sid) => sid !== id));
-  }
+  }, []);
 
-  function handleExportCsv() {
+  const handleExportCsv = useCallback(() => {
     const csv = exportTriageCsv(report.items);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -207,52 +225,58 @@ export function ShopSenseDashboard() {
     link.download = `${shopName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-triage.csv`;
     link.click();
     URL.revokeObjectURL(url);
-  }
+  }, [report.items, shopName]);
 
-  async function handleGeneratePromo(
-    tone: PromoTone,
-    customDiscountPct?: number,
-    language: PromoLanguage = "english"
-  ) {
-    if (selectedItems.length === 0) return;
-    setIsGenerating(true);
+  const handleGeneratePromo = useCallback(
+    async (
+      tone: PromoTone,
+      customDiscountPct?: number,
+      language: PromoLanguage = "english"
+    ) => {
+      if (selectedItems.length === 0) return;
+      setIsGenerating(true);
 
-    const payload = {
-      shopName,
-      shopType,
-      neighborhood,
-      tone,
-      language,
-      customDiscountPct,
-      items: selectedItems,
-      anchorItemName: anchorItem?.name,
-    };
+      const payload = {
+        shopName,
+        shopType,
+        neighborhood,
+        tone,
+        language,
+        customDiscountPct,
+        items: selectedItems,
+        anchorItemName: anchorItem?.name,
+      };
 
-    try {
-      const res = await fetch("/api/promo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as GeneratedPromo;
-        setPromo(data);
-      } else {
+      try {
+        const res = await fetch("/api/promo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as GeneratedPromo;
+          setPromo(data);
+        } else {
+          setPromo(buildDeterministicPromo(payload));
+        }
+      } catch {
         setPromo(buildDeterministicPromo(payload));
+      } finally {
+        setIsGenerating(false);
       }
-    } catch {
-      setPromo(buildDeterministicPromo(payload));
-    } finally {
-      setIsGenerating(false);
-    }
-  }
+    },
+    [selectedItems, shopName, shopType, neighborhood, anchorItem?.name]
+  );
 
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs" aria-hidden="true">
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs"
+              aria-hidden="true"
+            >
               <ShoppingBag className="h-5 w-5" />
             </div>
             <div>
@@ -374,7 +398,7 @@ export function ShopSenseDashboard() {
               onFilterChange={setActiveFilter}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
-              selectedIds={selectedIds}
+              selectedIdSet={selectedIdSet}
               onToggleSelect={handleToggleSelect}
               onQuickPromote={handleQuickPromote}
               onRemoveItem={handleRemoveItem}

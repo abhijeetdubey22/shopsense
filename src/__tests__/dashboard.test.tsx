@@ -33,11 +33,11 @@ describe("ShopSenseDashboard", () => {
     expect(within(table).queryByText(/Truffle Olive Oil/i)).not.toBeInTheDocument();
   });
 
-  it("opens and closes the Add / Import Stock modal", () => {
+  it("opens and closes the Add / Import Stock modal", async () => {
     render(<ShopSenseDashboard />);
 
     fireEvent.click(screen.getByRole("button", { name: /Add \/ Import Stock/i }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Close inventory dialog/i }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

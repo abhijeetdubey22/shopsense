@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Check,
   Copy,
@@ -25,10 +26,14 @@ import type {
 } from "@/lib/schemas";
 import { buildSkuId, triageInventory, type TriagedItem } from "@/lib/triage";
 import { useCopyFeedback } from "@/lib/useCopyFeedback";
-import { InventoryInputModal } from "./InventoryInputModal";
 import { KpiCards } from "./KpiCards";
 import { PromoStudio } from "./PromoStudio";
 import { TriageTable, type StatusFilter } from "./TriageTable";
+
+const InventoryInputModal = dynamic(
+  () => import("./InventoryInputModal").then((mod) => mod.InventoryInputModal),
+  { ssr: false }
+);
 
 const SHOP_TYPE_KEYS: ShopType[] = ["grocery", "bakery", "pharmacy", "boutique"];
 
@@ -424,12 +429,14 @@ export function ShopSenseDashboard() {
         </div>
       </main>
 
-      <InventoryInputModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onAddItem={handleAddItem}
-        onImportItems={handleImportItems}
-      />
+      {isModalOpen && (
+        <InventoryInputModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          onAddItem={handleAddItem}
+          onImportItems={handleImportItems}
+        />
+      )}
     </div>
   );
 }

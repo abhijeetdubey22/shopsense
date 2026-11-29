@@ -1,0 +1,323 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Plus, ShoppingBag, Sparkles } from "lucide-react";
+import { exportTriageCsv } from "@/lib/csv";
+import { SHOP_PRESETS } from "@/lib/presets";
+import { buildDeterministicPromo, type GeneratedPromo } from "@/lib/promo";
+import type { InventoryItemInput, PromoTone, ShopType } from "@/lib/schemas";
+import { triageInventory, type TriagedItem } from "@/lib/triage";
+import { InventoryInputModal } from "./InventoryInputModal";
+import { KpiCards } from "./KpiCards";
+import { PromoStudio } from "./PromoStudio";
+import { TriageTable, type StatusFilter } from "./TriageTable";
+
+const SHOP_TYPE_KEYS: ShopType[] = ["grocery", "bakery", "pharmacy", "boutique"];
+
+function getInitialPromoIds(items: TriagedItem[]): string[] {
+  return items
+    .filter((i) => i.status === "EXPIRING_SOON" || i.status === "DEAD_STOCK")
+    .slice(0, 3)
+    .map((i) => i.id);
+}
+
+export function ShopSenseDashboard() {
+  const defaultPreset = SHOP_PRESETS.grocery;
+
+  const [shopType, setShopType] = useState<ShopType>("grocery");
+  const [shopName, setShopName] = useState(defaultPreset.shopName);
+  const [neighborhood, setNeighborhood] = useState(defaultPreset.neighborhood);
+  const [rawItems, setRawItems] = useState<InventoryItemInput[]>(defaultPreset.items);
+
+  const [activeFilter, setActiveFilter] = useState<StatusFilter>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const report = useMemo(() => triageInventory(rawItems), [rawItems]);
+
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    getInitialPromoIds(triageInventory(defaultPreset.items).items)
+  );
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const anchorItem = useMemo(
+    () =>
+      report.items.find(
+        (i) => i.status === "STOCKOUT_RISK" || (i.status === "HEALTHY" && i.dailyVelocity >= 3)
+      ),
+    [report.items]
+  );
+
+  const selectedItems = useMemo(
+    () => report.items.filter((item) => selectedIds.includes(item.id)),
+    [report.items, selectedIds]
+  );
+
+  const [promo, setPromo] = useState<GeneratedPromo | null>(() => {
+    const initialSelected = report.items.filter((item) =>
+      getInitialPromoIds(report.items).includes(item.id)
+    );
+    if (initialSelected.length === 0) return null;
+    return buildDeterministicPromo({
+      shopName: defaultPreset.shopName,
+      shopType: "grocery",
+      neighborhood: defaultPreset.neighborhood,
+      tone: "friendly",
+      items: initialSelected,
+      anchorItemName: anchorItem?.name,
+    });
+  });
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return report.items.filter((item) => {
+      const matchesStatus =
+        activeFilter === "ALL" || item.status === activeFilter;
+      const matchesQuery =
+        q === "" ||
+        item.name.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q);
+      return matchesStatus && matchesQuery;
+    });
+  }, [report.items, activeFilter, searchQuery]);
+
+  const counts = useMemo<Record<StatusFilter, number>>(
+    () => ({
+      ALL: report.summary.totalSkus,
+      EXPIRING_SOON: report.summary.expiringCount,
+      DEAD_STOCK: report.summary.deadStockCount,
+      STOCKOUT_RISK: report.summary.stockoutCount,
+      HEALTHY: report.summary.healthyCount,
+    }),
+    [report.summary]
+  );
+
+  function handlePresetChange(nextType: ShopType) {
+    const preset = SHOP_PRESETS[nextType];
+    const nextReport = triageInventory(preset.items);
+    const nextSelectedIds = getInitialPromoIds(nextReport.items);
+    const nextSelectedItems = nextReport.items.filter((i) =>
+      nextSelectedIds.includes(i.id)
+    );
+    const nextAnchor = nextReport.items.find(
+      (i) => i.status === "STOCKOUT_RISK" || (i.status === "HEALTHY" && i.dailyVelocity >= 3)
+    );
+
+    setShopType(nextType);
+    setShopName(preset.shopName);
+    setNeighborhood(preset.neighborhood);
+    setRawItems(preset.items);
+    setSelectedIds(nextSelectedIds);
+    setActiveFilter("ALL");
+    setSearchQuery("");
+    setPromo(
+      nextSelectedItems.length > 0
+        ? buildDeterministicPromo({
+            shopName: preset.shopName,
+            shopType: nextType,
+            neighborhood: preset.neighborhood,
+            tone: "friendly",
+            items: nextSelectedItems,
+            anchorItemName: nextAnchor?.name,
+          })
+        : null
+    );
+  }
+
+  function handleToggleSelect(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function handleQuickPromote(item: TriagedItem) {
+    setSelectedIds([item.id]);
+    setPromo(
+      buildDeterministicPromo({
+        shopName,
+        shopType,
+        neighborhood,
+        tone: item.status === "EXPIRING_SOON" ? "urgent" : "friendly",
+        items: [item],
+        anchorItemName: anchorItem?.name,
+      })
+    );
+  }
+
+  function handleAddItem(item: InventoryItemInput) {
+    setRawItems((prev) => [
+      { ...item, id: `custom-${Date.now()}` },
+      ...prev,
+    ]);
+  }
+
+  function handleImportItems(items: InventoryItemInput[]) {
+    const tagged = items.map((item, idx) => ({
+      ...item,
+      id: `csv-${Date.now()}-${idx}`,
+    }));
+    setRawItems((prev) => [...tagged, ...prev]);
+  }
+
+  function handleRemoveItem(id: string) {
+    setRawItems((prev) => prev.filter((item, idx) => {
+      const resolvedId =
+        item.id ||
+        `sku-${idx + 1}-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+      return resolvedId !== id;
+    }));
+    setSelectedIds((prev) => prev.filter((sid) => sid !== id));
+  }
+
+  function handleExportCsv() {
+    const csv = exportTriageCsv(report.items);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${shopName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-triage.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleGeneratePromo(
+    tone: PromoTone,
+    customDiscountPct?: number
+  ) {
+    if (selectedItems.length === 0) return;
+    setIsGenerating(true);
+
+    const payload = {
+      shopName,
+      shopType,
+      neighborhood,
+      tone,
+      customDiscountPct,
+      items: selectedItems,
+      anchorItemName: anchorItem?.name,
+    };
+
+    try {
+      const res = await fetch("/api/promo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as GeneratedPromo;
+        setPromo(data);
+      } else {
+        setPromo(buildDeterministicPromo(payload));
+      }
+    } catch {
+      setPromo(buildDeterministicPromo(payload));
+    } finally {
+      setIsGenerating(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs" aria-hidden="true">
+              <ShoppingBag className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
+                  ShopSense
+                </h1>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  AI Inventory &amp; Promo Assistant
+                </span>
+              </div>
+              <p className="text-xs text-slate-600">
+                Automated stock triage &amp; hyperlocal WhatsApp / in-store promos for local shops
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <nav aria-label="Shop type presets" className="flex flex-wrap gap-1.5">
+              {SHOP_TYPE_KEYS.map((key) => {
+                const preset = SHOP_PRESETS[key];
+                const isActive = shopType === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => handlePresetChange(key)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      isActive
+                        ? "bg-emerald-700 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add / Import Stock
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main id="main-content" className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+        <KpiCards summary={report.summary} />
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-7 xl:col-span-8">
+            <TriageTable
+              items={filteredItems}
+              activeFilter={activeFilter}
+              onFilterChange={setActiveFilter}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              selectedIds={selectedIds}
+              onToggleSelect={handleToggleSelect}
+              onQuickPromote={handleQuickPromote}
+              onRemoveItem={handleRemoveItem}
+              onExportCsv={handleExportCsv}
+              counts={counts}
+            />
+          </div>
+
+          <div className="lg:col-span-5 xl:col-span-4">
+            <PromoStudio
+              shopName={shopName}
+              shopType={shopType}
+              neighborhood={neighborhood}
+              onShopNameChange={setShopName}
+              onNeighborhoodChange={setNeighborhood}
+              selectedItems={selectedItems}
+              anchorItemName={anchorItem?.name}
+              promo={promo}
+              isGenerating={isGenerating}
+              onGenerate={handleGeneratePromo}
+            />
+          </div>
+        </div>
+      </main>
+
+      <InventoryInputModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onAddItem={handleAddItem}
+        onImportItems={handleImportItems}
+      />
+    </div>
+  );
+}

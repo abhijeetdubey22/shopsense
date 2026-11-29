@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { buildDeterministicPromo } from "@/lib/promo";
+
+describe("buildDeterministicPromo", () => {
+  it("generates WhatsApp broadcast, share URL, and in-store poster deals", () => {
+    const promo = buildDeterministicPromo({
+      shopName: "FreshBasket Kirana",
+      shopType: "grocery",
+      neighborhood: "Indiranagar",
+      tone: "urgent",
+      items: [
+        {
+          id: "sku-1",
+          name: "A2 Fresh Paneer",
+          category: "Dairy",
+          stockQty: 18,
+          unit: "packs",
+          unitPrice: 100,
+          daysToExpiry: 1,
+          status: "EXPIRING_SOON",
+          suggestedDiscountPct: 40,
+        },
+      ],
+      anchorItemName: "Farm Fresh Milk",
+    });
+
+    expect(promo.source).toBe("smart-template");
+    expect(promo.whatsappMessage).toContain("FreshBasket Kirana");
+    expect(promo.whatsappMessage).toContain("A2 Fresh Paneer");
+    expect(promo.whatsappMessage).toContain("₹60");
+    expect(promo.whatsappShareUrl).toContain("https://wa.me/?text=");
+    expect(promo.inStorePoster.dealLines[0].dealPrice).toBe(60);
+    expect(promo.comboSuggestion).toContain("Farm Fresh Milk");
+  });
+
+  it("respects custom discount override", () => {
+    const promo = buildDeterministicPromo({
+      shopName: "Crust & Crumb",
+      shopType: "bakery",
+      neighborhood: "Bandra",
+      tone: "vip",
+      customDiscountPct: 50,
+      items: [
+        {
+          id: "sku-2",
+          name: "Sourdough Loaf",
+          category: "Breads",
+          stockQty: 8,
+          unit: "loaves",
+          unitPrice: 200,
+          daysToExpiry: 0,
+          status: "EXPIRING_SOON",
+          suggestedDiscountPct: 50,
+        },
+      ],
+    });
+
+    expect(promo.inStorePoster.dealLines[0].dealPrice).toBe(100);
+    expect(promo.inStorePoster.badge).toContain("50% OFF");
+  });
+});
